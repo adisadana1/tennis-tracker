@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tennis Score Tracker</title>
+<meta name="claude:search" content="A single-page tennis score tracker. Enter two player names, tap to add points with real tennis scoring (love, 15, 30, 40, deuce, advantage), and follow games, sets and the match score. Looks like a scoreboard on a grass court. Similar to a tennis scoreboard app or match counter.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#eef3e6; --card:#ffffff; --ink:#1c2a1c; --muted:#5d6e5d;
+  --line:#cfdac3; --court:#2f6b3a; --ball:#d4e83a; --ball-ink:#1c2a1c;
+  --win:#2f6b3a;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#101a12; --card:#182419; --ink:#e8f0e2; --muted:#9bb09b;
+    --line:#2b3d2d; --court:#3f8a4d; --ball:#d4e83a; --ball-ink:#16200f; --win:#7fd18c;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#101a12; --card:#182419; --ink:#e8f0e2; --muted:#9bb09b;
+  --line:#2b3d2d; --court:#3f8a4d; --ball:#d4e83a; --ball-ink:#16200f; --win:#7fd18c;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:Georgia,"Times New Roman",serif;line-height:1.4;
+  min-height:100vh;
+}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.9rem;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 20px;font-size:1rem}
+button,input,select{font:inherit;color:inherit}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
+label{display:block;font-size:.95rem;color:var(--muted);margin:12px 0 4px}
+input,select{
+  width:100%;padding:12px;border-radius:10px;border:2px solid var(--line);
+  background:var(--bg);font-size:1.05rem;
+}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--court);outline-offset:2px}
+.btn{
+  display:inline-block;padding:12px 18px;border-radius:10px;border:2px solid var(--court);
+  background:var(--court);color:#fff;font-weight:bold;cursor:pointer;font-size:1rem;
+}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.start{width:100%;margin-top:18px;font-size:1.1rem;padding:14px}
+.hidden{display:none}
+
+/* scoreboard */
+.match{
+  display:flex;justify-content:center;align-items:center;gap:14px;
+  margin-bottom:12px;font-size:.95rem;color:var(--muted)
+}
+.match b{font-size:2.4rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.board{background:var(--card);border:2px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.row{display:flex;align-items:stretch}
+.row + .row{border-top:2px solid var(--line)}
+.name{flex:1;padding:14px;font-size:1.2rem;font-weight:bold;min-width:0;overflow-wrap:anywhere;display:flex;align-items:center}
+.name.lead::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--ball);border:1px solid var(--ball-ink);margin-left:8px;flex:none}
+.cell{
+  width:44px;display:flex;align-items:center;justify-content:center;
+  font-size:1.2rem;font-variant-numeric:tabular-nums;color:var(--muted);
+  border-left:1px solid var(--line)
+}
+.cell.games{width:56px;color:var(--ink);font-weight:bold;font-size:1.5rem;background:var(--bg)}
+.cell.pts{
+  width:84px;font-size:1.7rem;font-weight:bold;background:var(--ball);color:var(--ball-ink);
+  border-left:2px solid var(--line)
+}
+.cell.pts.small{font-size:1.15rem}
+
+.status{text-align:center;min-height:1.6em;margin:0 0 12px;font-style:italic;color:var(--muted)}
+.taps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.tap{
+  padding:26px 10px;border-radius:14px;border:2px solid var(--court);background:var(--court);
+  color:#fff;font-weight:bold;font-size:1.15rem;cursor:pointer;
+  overflow-wrap:anywhere;touch-action:manipulation;
+}
+.tap:active{transform:scale(.97)}
+.tap:disabled{opacity:.35;cursor:default}
+.tap small{display:block;font-weight:normal;opacity:.85;margin-top:4px}
+.actions{display:flex;gap:10px;justify-content:center}
+.winner{
+  text-align:center;padding:16px;margin-bottom:14px;border:2px solid var(--win);
+  border-radius:14px;background:var(--card);font-size:1.3rem;font-weight:bold;color:var(--win)
+}
+.legend{display:flex;justify-content:flex-end;gap:6px;font-size:.8rem;color:var(--muted);padding:6px 12px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tennis Score Tracker</h1>
+  <p class="sub">Enter the players, then tap to add each point.</p>
+
+  <section id="setup" class="panel">
+    <label for="p0">Player 1</label>
+    <input id="p0" maxlength="24" value="Player 1" autocomplete="off">
+    <label for="p1">Player 2</label>
+    <input id="p1" maxlength="24" value="Player 2" autocomplete="off">
+    <label for="fmt">Match length</label>
+    <select id="fmt">
+      <option value="2">Best of 3 sets</option>
+      <option value="3">Best of 5 sets</option>
+      <option value="1">Single set</option>
+    </select>
+    <button id="start" class="btn start">Start match</button>
+  </section>
+
+  <section id="game" class="hidden">
+    <div class="match">
+      <span>Sets</span><b id="s0">0</b><span>–</span><b id="s1">0</b>
+    </div>
+    <div class="board" id="board"></div>
+    <div id="winner" class="winner hidden"></div>
+    <p class="status" id="status"></p>
+    <div class="taps">
+      <button class="tap" id="t0"></button>
+      <button class="tap" id="t1"></button>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="undo">Undo point</button>
+      <button class="btn ghost" id="reset">New match</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var names = ["Player 1", "Player 2"];
+  var needed = 2;
+  var S, history = [];
+
+  function fresh() {
+    return { pts: [0, 0], games: [0, 0], sets: [0, 0], done: [], tb: false, winner: -1 };
+  }
+  function $(id) { return document.getElementById(id); }
+
+  function winGame(p) {
+    var o = 1 - p;
+    S.games[p]++;
+    S.pts = [0, 0];
+    var g = S.games;
+    if ((g[p] >= 6 && g[p] - g[o] >= 2) || g[p] === 7) {
+      S.done.push([g[0], g[1]]);
+      S.sets[p]++;
+      S.games = [0, 0];
+      S.tb = false;
+      if (S.sets[p] >= needed) S.winner = p;
+    } else if (g[0] === 6 && g[1] === 6) {
+      S.tb = true;
+    }
+  }
+
+  function addPoint(p) {
+    if (S.winner >= 0) return;
+    history.push(JSON.stringify(S));
+    var o = 1 - p, pts = S.pts;
+    if (S.tb) {
+      pts[p]++;
+      if (pts[p] >= 7 && pts[p] - pts[o] >= 2) winGame(p);
+    } else if (pts[p] < 3) {
+      pts[p]++;
+    } else if (pts[p] === 3) {
+      if (pts[o] < 3) winGame(p);
+      else if (pts[o] === 3) pts[p] = 4;
+      else pts[o] = 3;
+    } else {
+      winGame(p);
+    }
+    render();
+  }
+
+  function pointText(p) {
+    var a = S.pts[p], b = S.pts[1 - p];
+    if (S.tb) return String(a);
+    if (a >= 3 && b >= 3) {
+      if (a === b) return "Deuce";
+      return a > b ? "Ad" : "40";
+    }
+    return ["0", "15", "30", "40"][a];
+  }
+
+  function statusText() {
+    if (S.winner >= 0) return "";
+    var a = S.pts[0], b = S.pts[1];
+    if (S.tb) return "Tiebreak: first to 7, win by 2";
+    if (a >= 3 && b >= 3) {
+      if (a === b) return "Deuce";
+      return "Advantage " + names[a > b ? 0 : 1];
+    }
+    if (a === 0 && b === 0) return "Love all";
+    return "";
+  }
+
+  function renderBoard() {
+    var board = $("board");
+    board.textContent = "";
+    for (var p = 0; p < 2; p++) {
+      var row = document.createElement("div");
+      row.className = "row";
+      var nm = document.createElement("div");
+      nm.className = "name";
+      nm.textContent = names[p];
+      row.appendChild(nm);
+      for (var i = 0; i < S.done.length; i++) {
+        var c = document.createElement("div");
+        c.className = "cell";
+        c.textContent = S.done[i][p];
+        row.appendChild(c);
+      }
+      var g = document.createElement("div");
+      g.className = "cell games";
+      g.textContent = S.games[p];
+      row.appendChild(g);
+      var pt = document.createElement("div");
+      pt.className = "cell pts" + (pointText(p).length > 2 ? " small" : "");
+      pt.textContent = S.winner >= 0 ? "" : pointText(p);
+      row.appendChild(pt);
+      board.appendChild(row);
+    }
+  }
+
+  function render() {
+    $("s0").textContent = S.sets[0];
+    $("s1").textContent = S.sets[1];
+    renderBoard();
+    $("status").textContent = statusText();
+    var w = $("winner");
+    if (S.winner >= 0) {
+      w.classList.remove("hidden");
+      w.textContent = names[S.winner] + " wins " + S.sets[S.winner] + "–" + S.sets[1 - S.winner] + " in sets";
+    } else {
+      w.classList.add("hidden");
+    }
+    for (var p = 0; p < 2; p++) {
+      var b = $("t" + p);
+      b.disabled = S.winner >= 0;
+      b.textContent = "";
+      b.appendChild(document.createTextNode("Point: " + names[p]));
+      var sm = document.createElement("small");
+      sm.textContent = "tap to score";
+      b.appendChild(sm);
+    }
+    $("undo").disabled = history.length === 0;
+  }
+
+  function start() {
+    names[0] = $("p0").value.trim() || "Player 1";
+    names[1] = $("p1").value.trim() || "Player 2";
+    needed = parseInt($("fmt").value, 10);
+    S = fresh();
+    history = [];
+    $("setup").classList.add("hidden");
+    $("game").classList.remove("hidden");
+    render();
+  }
+
+  $("start").addEventListener("click", start);
+  $("t0").addEventListener("click", function () { addPoint(0); });
+  $("t1").addEventListener("click", function () { addPoint(1); });
+  $("undo").addEventListener("click", function () {
+    if (history.length) { S = JSON.parse(history.pop()); render(); }
+  });
+  $("reset").addEventListener("click", function () {
+    $("game").classList.add("hidden");
+    $("setup").classList.remove("hidden");
+  });
+})();
+</script>
+</body>
+</html>
