@@ -40,6 +40,9 @@ h1{font-size:1.9rem;margin:0 0 12px;padding-bottom:6px;border-bottom:4px solid v
 .sub{color:var(--muted);margin:0 0 20px;font-size:1rem}
 button,input,select{font:inherit;color:inherit}
 option{color:#111;background:#fff}
+.pick{display:flex;gap:8px}
+.pick input{flex:1;min-width:0}
+.pick .plist{width:42%;flex:none}
 .panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
 label{display:block;font-size:.95rem;color:var(--muted);margin:12px 0 4px}
 input,select{
@@ -119,9 +122,15 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 
   <section id="setup" class="panel">
     <label for="p0">Player 1</label>
-    <input id="p0" maxlength="24" value="Player 1" autocomplete="off">
+    <div class="pick">
+      <input id="p0" maxlength="24" placeholder="Type a name" autocomplete="off">
+      <select class="plist" data-for="p0" aria-label="Pick Player 1 from the list"></select>
+    </div>
     <label for="p1">Player 2</label>
-    <input id="p1" maxlength="24" value="Player 2" autocomplete="off">
+    <div class="pick">
+      <input id="p1" maxlength="24" placeholder="Type a name" autocomplete="off">
+      <select class="plist" data-for="p1" aria-label="Pick Player 2 from the list"></select>
+    </div>
     <label id="surf-label">Court surface</label>
     <div class="surfaces" role="radiogroup" aria-labelledby="surf-label">
       <button type="button" class="surf" role="radio" data-surface="clay" aria-checked="false"><span class="sw sw-clay"></span>Clay</button>
@@ -285,6 +294,34 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     $("game").classList.remove("hidden");
     render();
   }
+
+  var ATP = ["Novak Djokovic", "Carlos Alcaraz", "Jannik Sinner", "Rafael Nadal", "Roger Federer",
+    "Daniil Medvedev", "Alexander Zverev", "Andy Murray", "Taylor Fritz", "Stefanos Tsitsipas"];
+  var WTA = ["Iga Świątek", "Aryna Sabalenka", "Coco Gauff", "Serena Williams", "Venus Williams",
+    "Naomi Osaka", "Elena Rybakina", "Jessica Pegula", "Ons Jabeur", "Emma Raducanu"];
+  document.querySelectorAll(".plist").forEach(function (sel) {
+    var first = document.createElement("option");
+    first.value = "";
+    first.textContent = "Pick a pro";
+    sel.appendChild(first);
+    [["ATP", ATP], ["WTA", WTA]].forEach(function (g) {
+      var og = document.createElement("optgroup");
+      og.label = g[0] + " players";
+      g[1].forEach(function (n) {
+        var o = document.createElement("option");
+        o.value = n;
+        o.textContent = n;
+        og.appendChild(o);
+      });
+      sel.appendChild(og);
+    });
+    sel.addEventListener("change", function () {
+      if (sel.value) {
+        $(sel.getAttribute("data-for")).value = sel.value;
+        sel.value = "";
+      }
+    });
+  });
 
   var surfBtns = document.querySelectorAll(".surf");
   function setSurface(s) {
