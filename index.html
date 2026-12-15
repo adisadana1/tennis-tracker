@@ -65,6 +65,10 @@ option{color:#111;background:#fff}
 .h2ht thead th{border-top:0;color:var(--muted);font-weight:normal;overflow-wrap:anywhere}
 .h2ht th:first-child,.h2ht td:first-child{text-align:left}
 .h2ht tr.now td{background:var(--card);font-weight:bold}
+.h2ht th.nowc{color:var(--ink);font-weight:bold}
+.h2ht td.nowc{background:var(--card)}
+.h2ht tr.now td.nowc{outline:2px solid var(--accent);outline-offset:-2px}
+.h2ht small{display:block;font-weight:normal;color:var(--muted)}
 .tabs{display:flex;gap:8px;margin-bottom:6px}
 .tab{
   flex:1;min-height:48px;padding:10px;border-radius:10px;border:2px solid var(--line);
@@ -364,6 +368,9 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 
   var showAll = false;
   var h2hFilter = "all";
+  var h2hFmt = "all";
+  var FMT_NAMES = { "2": "Best of 3", "3": "Best of 5", "1": "Single set" };
+  function fmtOf(rec) { return String(rec.sets[rec.winner]); }
 
   function norm(n) {
     return String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -377,7 +384,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     addLine(item, "meta", "Sets: " + rec.done.map(function (s) { return s[0] + "\u2013" + s[1]; }).join(", "));
     var when = "";
     try { when = new Date(rec.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch (e) {}
-    addLine(item, "meta", (SURF_NAMES[rec.surface] || "") + (when ? " \u00b7 " + when : ""));
+    var parts = [SURF_NAMES[rec.surface] || "", FMT_NAMES[fmtOf(rec)] || "", when].filter(Boolean);
+    addLine(item, "meta", parts.join(" \u00b7 "));
     return item;
   }
 
@@ -420,34 +428,57 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     var a = $("p0").value.trim(), b = $("p1").value.trim();
     if (!a || !b || norm(a) === norm(b)) { box.classList.add("hidden"); return; }
     var na = norm(a), nb = norm(b);
-    var tot = { all: [0, 0], clay: [0, 0], grass: [0, 0], hard: [0, 0] };
-    var lastBy = {};
+    var SK = ["clay", "grass", "hard", "all"], FK = ["2", "3", "1", "all"];
+    var tot = {};
+    SK.forEach(function (s) {
+      tot[s] = {};
+      FK.forEach(function (f) { tot[s][f] = [0, 0]; });
+    });
+    var pair = [];
     matches.forEach(function (rec) {
       var r0 = norm(rec.names[0]), r1 = norm(rec.names[1]);
       if (!((r0 === na && r1 === nb) || (r0 === nb && r1 === na))) return;
+      pair.push(rec);
       var w = norm(rec.names[rec.winner]) === na ? 0 : 1;
-      tot.all[w]++;
-      if (tot[rec.surface]) tot[rec.surface][w]++;
-      if (!lastBy.all) lastBy.all = rec;
-      if (!lastBy[rec.surface]) lastBy[rec.surface] = rec;
+      [rec.surface, "all"].forEach(function (s) {
+        if (!tot[s]) return;
+        [fmtOf(rec), "all"].forEach(function (f) { if (tot[s][f]) tot[s][f][w]++; });
+      });
     });
-    if (!lastBy.all) { box.classList.add("hidden"); return; }
+    if (!pair.length) { box.classList.add("hidden"); return; }
     var now = document.documentElement.getAttribute("data-surface");
-    var n = tot.all[0] + tot.all[1];
+    var nowFmt = $("fmt").value;
+    var all = tot.all.all;
+    var n = all[0] + all[1];
+    var hasSingle = true;
 
     var h = document.createElement("h2");
     h.textContent = "Head to head";
     box.appendChild(h);
-    addLine(box, "res", a + " " + tot.all[0] + "\u2013" + tot.all[1] + " " + b);
-    addLine(box, "meta", n + (n === 1 ? " match" : " matches") + " on all surfaces \u00b7 " +
-      (tot.all[0] === tot.all[1] ? "all square" : (tot.all[0] > tot.all[1] ? a : b) + " leads"));
+    addLine(box, "res", a + " " + all[0] + "\u2013" + all[1] + " " + b);
+    addLine(box, "meta", n + (n === 1 ? " match" : " matches") + " in total \u00b7 " +
+      (all[0] === all[1] ? "all square" : (all[0] > all[1] ? a : b) + " leads"));
+    addLine(box, "meta", "Each cell: " + a + " wins \u2013 " + b + " wins. Your selected surface and match length are highlighted.");
+
+    var cols = [["2", "Best of 3"], ["3", "Best of 5"]];
+    if (hasSingle) cols.push(["1", "Single set"]);
+    cols.push(["all", "All formats"]);
 
     var t = document.createElement("table");
     t.className = "h2ht";
     var hr = t.createTHead().insertRow();
-    ["Surface", a, b].forEach(function (x) {
+    var corner = document.createElement("th");
+    corner.textContent = "Surface";
+    hr.appendChild(corner);
+    cols.forEach(function (c) {
       var th = document.createElement("th");
-      th.textContent = x;
+      th.appendChild(document.createTextNode(c[1]));
+      if (c[0] === nowFmt) {
+        th.className = "nowc";
+        var sm = document.createElement("small");
+        sm.textContent = "selected";
+        th.appendChild(sm);
+      }
       hr.appendChild(th);
     });
     var tb = t.createTBody();
@@ -455,38 +486,54 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
       var tr = tb.insertRow();
       var isNow = s[0] === now;
       if (isNow) tr.className = "now";
-      var r = tot[s[0]];
       tr.insertCell().textContent = s[1] + (isNow ? " (selected)" : "");
-      tr.insertCell().textContent = (r[0] + r[1]) ? String(r[0]) : "\u2013";
-      tr.insertCell().textContent = (r[0] + r[1]) ? String(r[1]) : "\u2013";
+      cols.forEach(function (c) {
+        var r = tot[s[0]][c[0]];
+        var td = tr.insertCell();
+        td.textContent = (r[0] + r[1]) ? r[0] + "\u2013" + r[1] : "\u2013";
+        if (c[0] === nowFmt) td.className = "nowc";
+      });
     });
     var wrap = document.createElement("div");
     wrap.className = "tblwrap";
     wrap.appendChild(t);
     box.appendChild(wrap);
 
+    function chipRow(items, cur, pick) {
+      var row = document.createElement("div");
+      row.className = "chips";
+      items.forEach(function (s) {
+        var c = document.createElement("button");
+        c.type = "button";
+        c.className = "chip";
+        c.textContent = s[1];
+        c.setAttribute("aria-pressed", cur === s[0] ? "true" : "false");
+        c.addEventListener("click", function () { pick(s[0]); updateH2H(); });
+        row.appendChild(c);
+      });
+      return row;
+    }
+
     var h2 = document.createElement("h2");
     h2.style.marginTop = "14px";
     h2.textContent = "Show their last match on";
     box.appendChild(h2);
-    var chips = document.createElement("div");
-    chips.className = "chips";
-    [["all", "All"], ["clay", "Clay"], ["grass", "Grass"], ["hard", "Hard"]].forEach(function (s) {
-      var c = document.createElement("button");
-      c.type = "button";
-      c.className = "chip";
-      c.textContent = s[1];
-      c.setAttribute("aria-pressed", h2hFilter === s[0] ? "true" : "false");
-      c.addEventListener("click", function () { h2hFilter = s[0]; updateH2H(); });
-      chips.appendChild(c);
-    });
-    box.appendChild(chips);
-    var shown = lastBy[h2hFilter];
+    box.appendChild(chipRow([["all", "All surfaces"], ["clay", "Clay"], ["grass", "Grass"], ["hard", "Hard"]],
+      h2hFilter, function (v) { h2hFilter = v; }));
+    var fm = [["all", "All formats"], ["2", "Best of 3"], ["3", "Best of 5"]];
+    if (hasSingle) fm.push(["1", "Single set"]);
+    box.appendChild(chipRow(fm, h2hFmt, function (v) { h2hFmt = v; }));
+
+    var shown = null;
+    for (var i = 0; i < pair.length && !shown; i++) {
+      var rc = pair[i];
+      if ((h2hFilter === "all" || rc.surface === h2hFilter) && (h2hFmt === "all" || fmtOf(rc) === h2hFmt)) shown = rc;
+    }
     var list = document.createElement("div");
     list.className = "list";
     list.style.marginTop = "10px";
     if (shown) list.appendChild(buildItem(shown));
-    else addLine(list, "meta", "They haven\u2019t played each other on " + h2hFilter + " yet.");
+    else addLine(list, "meta", "They haven\u2019t played each other with those filters yet.");
     box.appendChild(list);
     box.classList.remove("hidden");
   }
@@ -578,6 +625,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
   setSurface("grass");
   $("tabbtn-new").addEventListener("click", function () { showTab("new"); });
   $("tabbtn-hist").addEventListener("click", function () { showTab("hist"); });
+  $("fmt").addEventListener("change", updateH2H);
   $("p0").addEventListener("input", updateH2H);
   $("p1").addEventListener("input", updateH2H);
   matches = loadHistory();
