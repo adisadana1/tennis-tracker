@@ -53,6 +53,18 @@ option{color:#111;background:#fff}
 .last .item:first-child{padding-top:0}
 .last .more{width:100%;margin-top:10px;min-height:48px}
 #h2h{margin:14px 0 2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{
+  min-height:40px;padding:6px 14px;border-radius:999px;border:2px solid var(--line);
+  background:transparent;font-weight:bold;cursor:pointer;touch-action:manipulation
+}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tblwrap{overflow-x:auto;margin-top:8px}
+.h2ht{width:100%;border-collapse:collapse;font-size:.95rem}
+.h2ht th,.h2ht td{padding:8px;text-align:center;border-top:1px solid var(--line)}
+.h2ht thead th{border-top:0;color:var(--muted);font-weight:normal;overflow-wrap:anywhere}
+.h2ht th:first-child,.h2ht td:first-child{text-align:left}
+.h2ht tr.now td{background:var(--card);font-weight:bold}
 .tabs{display:flex;gap:8px;margin-bottom:6px}
 .tab{
   flex:1;min-height:48px;padding:10px;border-radius:10px;border:2px solid var(--line);
@@ -351,6 +363,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
   }
 
   var showAll = false;
+  var h2hFilter = "all";
 
   function norm(n) {
     return String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -406,24 +419,75 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     box.textContent = "";
     var a = $("p0").value.trim(), b = $("p1").value.trim();
     if (!a || !b || norm(a) === norm(b)) { box.classList.add("hidden"); return; }
-    var na = norm(a), nb = norm(b), wa = 0, wb = 0, last = null;
+    var na = norm(a), nb = norm(b);
+    var tot = { all: [0, 0], clay: [0, 0], grass: [0, 0], hard: [0, 0] };
+    var lastBy = {};
     matches.forEach(function (rec) {
       var r0 = norm(rec.names[0]), r1 = norm(rec.names[1]);
       if (!((r0 === na && r1 === nb) || (r0 === nb && r1 === na))) return;
-      if (!last) last = rec;
-      if (norm(rec.names[rec.winner]) === na) wa++; else wb++;
+      var w = norm(rec.names[rec.winner]) === na ? 0 : 1;
+      tot.all[w]++;
+      if (tot[rec.surface]) tot[rec.surface][w]++;
+      if (!lastBy.all) lastBy.all = rec;
+      if (!lastBy[rec.surface]) lastBy[rec.surface] = rec;
     });
-    if (!last) { box.classList.add("hidden"); return; }
+    if (!lastBy.all) { box.classList.add("hidden"); return; }
+    var now = document.documentElement.getAttribute("data-surface");
+    var n = tot.all[0] + tot.all[1];
+
     var h = document.createElement("h2");
     h.textContent = "Head to head";
     box.appendChild(h);
-    addLine(box, "res", a + " " + wa + "\u2013" + wb + " " + b);
-    addLine(box, "meta", wa === wb ? "All square" : (wa > wb ? a : b) + " leads");
+    addLine(box, "res", a + " " + tot.all[0] + "\u2013" + tot.all[1] + " " + b);
+    addLine(box, "meta", n + (n === 1 ? " match" : " matches") + " on all surfaces \u00b7 " +
+      (tot.all[0] === tot.all[1] ? "all square" : (tot.all[0] > tot.all[1] ? a : b) + " leads"));
+
+    var t = document.createElement("table");
+    t.className = "h2ht";
+    var hr = t.createTHead().insertRow();
+    ["Surface", a, b].forEach(function (x) {
+      var th = document.createElement("th");
+      th.textContent = x;
+      hr.appendChild(th);
+    });
+    var tb = t.createTBody();
+    [["clay", "Clay"], ["grass", "Grass"], ["hard", "Hard"], ["all", "All surfaces"]].forEach(function (s) {
+      var tr = tb.insertRow();
+      var isNow = s[0] === now;
+      if (isNow) tr.className = "now";
+      var r = tot[s[0]];
+      tr.insertCell().textContent = s[1] + (isNow ? " (selected)" : "");
+      tr.insertCell().textContent = (r[0] + r[1]) ? String(r[0]) : "\u2013";
+      tr.insertCell().textContent = (r[0] + r[1]) ? String(r[1]) : "\u2013";
+    });
+    var wrap = document.createElement("div");
+    wrap.className = "tblwrap";
+    wrap.appendChild(t);
+    box.appendChild(wrap);
+
     var h2 = document.createElement("h2");
-    h2.style.marginTop = "10px";
-    h2.textContent = "Their last match";
+    h2.style.marginTop = "14px";
+    h2.textContent = "Show their last match on";
     box.appendChild(h2);
-    box.appendChild(buildItem(last));
+    var chips = document.createElement("div");
+    chips.className = "chips";
+    [["all", "All"], ["clay", "Clay"], ["grass", "Grass"], ["hard", "Hard"]].forEach(function (s) {
+      var c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip";
+      c.textContent = s[1];
+      c.setAttribute("aria-pressed", h2hFilter === s[0] ? "true" : "false");
+      c.addEventListener("click", function () { h2hFilter = s[0]; updateH2H(); });
+      chips.appendChild(c);
+    });
+    box.appendChild(chips);
+    var shown = lastBy[h2hFilter];
+    var list = document.createElement("div");
+    list.className = "list";
+    list.style.marginTop = "10px";
+    if (shown) list.appendChild(buildItem(shown));
+    else addLine(list, "meta", "They haven\u2019t played each other on " + h2hFilter + " yet.");
+    box.appendChild(list);
     box.classList.remove("hidden");
   }
 
@@ -509,7 +573,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     });
   }
   surfBtns.forEach(function (b) {
-    b.addEventListener("click", function () { setSurface(b.getAttribute("data-surface")); });
+    b.addEventListener("click", function () { setSurface(b.getAttribute("data-surface")); updateH2H(); });
   });
   setSurface("grass");
   $("tabbtn-new").addEventListener("click", function () { showTab("new"); });
