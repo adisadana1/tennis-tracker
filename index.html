@@ -69,6 +69,12 @@ option{color:#111;background:#fff}
 .h2ht td.nowc{background:var(--card)}
 .h2ht tr.now td.nowc{outline:2px solid var(--accent);outline-offset:-2px}
 .h2ht small{display:block;font-weight:normal;color:var(--muted)}
+#odds{margin-top:16px}
+.orow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:1.1rem;margin-top:8px}
+.orow span{overflow-wrap:anywhere}
+.orow strong{font-size:1.4rem;font-variant-numeric:tabular-nums}
+.obar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin-top:10px}
+.obar span{display:block;height:100%}
 .tabs{display:flex;gap:8px;margin-bottom:6px}
 .tab{
   flex:1;min-height:48px;padding:10px;border-radius:10px;border:2px solid var(--line);
@@ -181,6 +187,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
       <option value="3">Best of 5 sets</option>
       <option value="1">Single set</option>
     </select>
+    <div id="odds" class="last hidden"></div>
     <button id="start" class="btn start">Start match</button>
     </div>
     <div id="tab-hist" class="hidden">
@@ -424,6 +431,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 
   function updateH2H() {
     var box = $("h2h");
+    updateOdds();
     box.textContent = "";
     var a = $("p0").value.trim(), b = $("p1").value.trim();
     if (!a || !b || norm(a) === norm(b)) { box.classList.add("hidden"); return; }
@@ -535,6 +543,59 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     if (shown) list.appendChild(buildItem(shown));
     else addLine(list, "meta", "They haven\u2019t played each other with those filters yet.");
     box.appendChild(list);
+    box.classList.remove("hidden");
+  }
+
+  function updateOdds() {
+    var box = $("odds");
+    box.textContent = "";
+    var a = $("p0").value.trim(), b = $("p1").value.trim();
+    if (!a || !b || norm(a) === norm(b)) { box.classList.add("hidden"); return; }
+    var na = norm(a), nb = norm(b);
+    var surf = document.documentElement.getAttribute("data-surface");
+    var f = $("fmt").value;
+    var wa = 0, wb = 0;
+    matches.forEach(function (rec) {
+      var r0 = norm(rec.names[0]), r1 = norm(rec.names[1]);
+      if (!((r0 === na && r1 === nb) || (r0 === nb && r1 === na))) return;
+      if (rec.surface !== surf || fmtOf(rec) !== f) return;
+      if (norm(rec.names[rec.winner]) === na) wa++; else wb++;
+    });
+    var n = wa + wb;
+    var h = document.createElement("h2");
+    h.textContent = "Odds based on your saved matches.";
+    box.appendChild(h);
+    addLine(box, "meta", (SURF_NAMES[surf] || "") + " \u00b7 " + (FMT_NAMES[f] || ""));
+    if (n === 0) {
+      addLine(box, "res", "Not enough data");
+      addLine(box, "meta", "No saved matches between these two on this surface and match length yet.");
+    } else {
+      var pa = Math.round(wa / n * 100), pb = 100 - pa;
+      [[a, pa, wa], [b, pb, wb]].forEach(function (p) {
+        var r = document.createElement("div");
+        r.className = "orow";
+        var l = document.createElement("span");
+        l.textContent = p[0];
+        var v = document.createElement("strong");
+        v.textContent = p[1] + "%";
+        r.appendChild(l);
+        r.appendChild(v);
+        box.appendChild(r);
+        addLine(box, "meta", p[2] + (p[2] === 1 ? " win" : " wins"));
+      });
+      var bar = document.createElement("div");
+      bar.className = "obar";
+      var s1 = document.createElement("span");
+      s1.style.width = pa + "%";
+      s1.style.background = "var(--ink)";
+      var s2 = document.createElement("span");
+      s2.style.width = pb + "%";
+      s2.style.background = "var(--muted)";
+      bar.appendChild(s1);
+      bar.appendChild(s2);
+      box.appendChild(bar);
+      addLine(box, "meta", "Based on " + n + (n === 1 ? " match" : " matches") + " between them");
+    }
     box.classList.remove("hidden");
   }
 
