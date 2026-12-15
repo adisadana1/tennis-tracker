@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tennis Score Tracker</title>
-<meta name="claude:search" content="A single-page tennis score tracker. Enter two player names, tap to add points with real tennis scoring (love, 15, 30, 40, deuce, advantage), and follow games, sets and the match score. Green and white styling with a manual score tracker label. Similar to a tennis scoreboard app or match counter.">
+<meta name="claude:search" content="A single-page tennis score tracker. Enter two player names, tap to add points with real tennis scoring (love, 15, 30, 40, deuce, advantage), and follow games, sets and the match score. Choose clay, grass or hard court and the colors change to match. Green and white styling with a manual score tracker label. Similar to a tennis scoreboard app or match counter.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{
@@ -13,7 +13,19 @@
   color-scheme:light;
   --bg:#ffffff; --card:#ffffff; --ink:#123a1f; --muted:#4f7058;
   --line:#b9dbc2; --court:#1f7a3a; --ball:#1f7a3a; --ball-ink:#ffffff;
-  --win:#1f7a3a; --tint:#eaf5ec;
+  --win:#1f7a3a; --tint:#eaf5ec; --accent:#cfe9d5;
+}
+/* Clay: Roland Garros terracotta, white and green */
+:root[data-surface="clay"]{
+  --bg:#fff8f2; --card:#ffffff; --ink:#4a1f10; --muted:#8a5a45;
+  --line:#efc9b2; --court:#c4592b; --ball:#1f5a3d; --ball-ink:#ffffff;
+  --win:#b34a1f; --tint:#f9e3d3; --accent:#1f5a3d;
+}
+/* Hard: US Open blue with yellow accents */
+:root[data-surface="hard"]{
+  --bg:#f3f7fd; --card:#ffffff; --ink:#0f2a55; --muted:#4c6590;
+  --line:#b7cbe8; --court:#1b4f9c; --ball:#f5d000; --ball-ink:#0f2a55;
+  --win:#1b4f9c; --tint:#e1eaf8; --accent:#f5d000;
 }
 *,*::before,*::after{box-sizing:inherit}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -23,7 +35,7 @@ body{
   min-height:100vh;border-top:8px solid var(--court);
 }
 main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
-h1{font-size:1.9rem;margin:0 0 8px;letter-spacing:-.01em;color:var(--court)}
+h1{font-size:1.9rem;margin:0 0 12px;padding-bottom:6px;border-bottom:4px solid var(--accent);letter-spacing:-.01em;color:var(--court)}
 .tag{display:inline-block;margin:0 0 10px;padding:4px 12px;border-radius:999px;background:var(--court);color:#fff;font-size:.95rem;font-weight:bold}
 .sub{color:var(--muted);margin:0 0 20px;font-size:1rem}
 button,input,select{font:inherit;color:inherit}
@@ -42,6 +54,17 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .btn:disabled{opacity:.4;cursor:default}
 .start{width:100%;margin-top:18px;font-size:1.1rem;padding:14px}
 .hidden{display:none}
+.surfaces{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.surf{
+  display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px;
+  border-radius:12px;border:2px solid var(--line);background:var(--card);
+  cursor:pointer;font-weight:bold;touch-action:manipulation
+}
+.surf[aria-checked="true"]{border-color:var(--court);background:var(--tint);box-shadow:0 0 0 2px var(--court)}
+.sw{width:100%;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.15)}
+.sw-grass{background:linear-gradient(#1f7a3a 78%,#ffffff 78% 86%,#1f7a3a 86%)}
+.sw-clay{background:linear-gradient(#c4592b 78%,#ffffff 78% 86%,#c4592b 86%)}
+.sw-hard{background:linear-gradient(#1b4f9c 78%,#f5d000 78% 86%,#1b4f9c 86%)}
 
 /* scoreboard */
 .match{
@@ -95,6 +118,12 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     <input id="p0" maxlength="24" value="Player 1" autocomplete="off">
     <label for="p1">Player 2</label>
     <input id="p1" maxlength="24" value="Player 2" autocomplete="off">
+    <label id="surf-label">Court surface</label>
+    <div class="surfaces" role="radiogroup" aria-labelledby="surf-label">
+      <button type="button" class="surf" role="radio" data-surface="clay" aria-checked="false"><span class="sw sw-clay"></span>Clay</button>
+      <button type="button" class="surf" role="radio" data-surface="grass" aria-checked="true"><span class="sw sw-grass"></span>Grass</button>
+      <button type="button" class="surf" role="radio" data-surface="hard" aria-checked="false"><span class="sw sw-hard"></span>Hard</button>
+    </div>
     <label for="fmt">Match length</label>
     <select id="fmt">
       <option value="2">Best of 3 sets</option>
@@ -252,6 +281,18 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     $("game").classList.remove("hidden");
     render();
   }
+
+  var surfBtns = document.querySelectorAll(".surf");
+  function setSurface(s) {
+    document.documentElement.setAttribute("data-surface", s);
+    surfBtns.forEach(function (b) {
+      b.setAttribute("aria-checked", b.getAttribute("data-surface") === s ? "true" : "false");
+    });
+  }
+  surfBtns.forEach(function (b) {
+    b.addEventListener("click", function () { setSurface(b.getAttribute("data-surface")); });
+  });
+  setSurface("grass");
 
   $("start").addEventListener("click", start);
   $("t0").addEventListener("click", function () { addPoint(0); });
