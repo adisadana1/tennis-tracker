@@ -47,6 +47,10 @@ option{color:#111;background:#fff}
 .last h2{margin:0 0 6px;font-size:.95rem;font-weight:normal;color:var(--muted)}
 .last .res{font-weight:bold;font-size:1.1rem;overflow-wrap:anywhere}
 .last .meta{color:var(--muted);font-size:.95rem;margin-top:2px}
+.last .list{max-height:300px;overflow-y:auto}
+.last .item{padding:10px 0}
+.last .item + .item{border-top:1px solid var(--line)}
+.last .item:first-child{padding-top:0}
 .panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
 label{display:block;font-size:.95rem;color:var(--muted);margin:12px 0 4px}
 input,select{
@@ -290,64 +294,91 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     $("undo").disabled = history.length === 0;
   }
 
-  var KEY = "tennisTrackerLastMatch";
-  var prevRec = null;
+  var KEY = "tennisTrackerHistory";
+  var OLD_KEY = "tennisTrackerLastMatch";
+  var matches = [];
+  var matchId = null;
   var SURF_NAMES = { clay: "Clay court", grass: "Grass court", hard: "Hard court" };
 
-  function loadLast() {
-    try {
-      var raw = localStorage.getItem(KEY);
-      if (!raw) return null;
-      var r = JSON.parse(raw);
-      if (r && r.names && r.names.length === 2 && typeof r.winner === "number" && r.sets && r.done) return r;
-    } catch (e) {}
-    return null;
+  function valid(r) {
+    return r && r.names && r.names.length === 2 && typeof r.winner === "number" && r.sets && r.done;
   }
 
-  function showLast(rec) {
+  function loadHistory() {
+    var list = [];
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) list = arr.filter(valid);
+      } else {
+        var old = localStorage.getItem(OLD_KEY);
+        if (old) {
+          var r = JSON.parse(old);
+          if (valid(r)) { r.id = r.id || "legacy-" + r.date; list = [r]; }
+        }
+      }
+    } catch (e) {}
+    return list;
+  }
+
+  function writeHistory() {
+    try { localStorage.setItem(KEY, JSON.stringify(matches)); } catch (e) {}
+  }
+
+  function addLine(item, cls, text) {
+    var d = document.createElement("div");
+    d.className = cls;
+    d.textContent = text;
+    item.appendChild(d);
+  }
+
+  function showHistory() {
     var box = $("last");
     box.textContent = "";
-    if (!rec) { box.classList.add("hidden"); return; }
+    if (!matches.length) { box.classList.add("hidden"); return; }
     var h = document.createElement("h2");
-    h.textContent = "Last match";
-    var res = document.createElement("div");
-    res.className = "res";
-    res.textContent = rec.names[rec.winner] + " won";
-    var score = document.createElement("div");
-    score.className = "meta";
-    score.textContent = rec.names[0] + " " + rec.sets[0] + "\u2013" + rec.sets[1] + " " + rec.names[1];
-    var sets = document.createElement("div");
-    sets.className = "meta";
-    sets.textContent = "Sets: " + rec.done.map(function (s) { return s[0] + "\u2013" + s[1]; }).join(", ");
-    var meta = document.createElement("div");
-    meta.className = "meta";
-    var when = "";
-    try { when = new Date(rec.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch (e) {}
-    meta.textContent = (SURF_NAMES[rec.surface] || "") + (when ? " \u00b7 " + when : "");
-    [h, res, score, sets, meta].forEach(function (el) { box.appendChild(el); });
+    h.textContent = "Match history (" + matches.length + ")";
+    box.appendChild(h);
+    var wrap = document.createElement("div");
+    wrap.className = "list";
+    matches.forEach(function (rec) {
+      var item = document.createElement("div");
+      item.className = "item";
+      addLine(item, "res", rec.names[rec.winner] + " won");
+      addLine(item, "meta", rec.names[0] + " " + rec.sets[0] + "\u2013" + rec.sets[1] + " " + rec.names[1]);
+      addLine(item, "meta", "Sets: " + rec.done.map(function (s) { return s[0] + "\u2013" + s[1]; }).join(", "));
+      var when = "";
+      try { when = new Date(rec.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch (e) {}
+      addLine(item, "meta", (SURF_NAMES[rec.surface] || "") + (when ? " \u00b7 " + when : ""));
+      wrap.appendChild(item);
+    });
+    box.appendChild(wrap);
     box.classList.remove("hidden");
   }
 
   function saveMatch() {
-    prevRec = loadLast();
-    var rec = {
+    if (!matchId) return;
+    for (var i = 0; i < matches.length; i++) {
+      if (matches[i].id === matchId) return;
+    }
+    matches.unshift({
+      id: matchId,
       names: names.slice(),
       winner: S.winner,
       surface: document.documentElement.getAttribute("data-surface"),
       sets: S.sets.slice(),
       done: S.done.slice(),
       date: Date.now()
-    };
-    try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch (e) {}
-    showLast(rec);
+    });
+    writeHistory();
+    showHistory();
   }
 
-  function restoreLast() {
-    try {
-      if (prevRec) localStorage.setItem(KEY, JSON.stringify(prevRec));
-      else localStorage.removeItem(KEY);
-    } catch (e) {}
-    showLast(prevRec);
+  function removeCurrent() {
+    matches = matches.filter(function (m) { return m.id !== matchId; });
+    writeHistory();
+    showHistory();
   }
 
   function start() {
@@ -356,6 +387,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     needed = parseInt($("fmt").value, 10);
     S = fresh();
     history = [];
+    matchId = String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8);
     $("setup").classList.add("hidden");
     $("game").classList.remove("hidden");
     render();
@@ -400,7 +432,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     b.addEventListener("click", function () { setSurface(b.getAttribute("data-surface")); });
   });
   setSurface("grass");
-  showLast(loadLast());
+  matches = loadHistory();
+  showHistory();
 
   $("start").addEventListener("click", start);
   $("t0").addEventListener("click", function () { addPoint(0); });
@@ -409,7 +442,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     if (history.length) {
       var wasDone = S.winner >= 0;
       S = JSON.parse(history.pop());
-      if (wasDone && S.winner < 0) restoreLast();
+      if (wasDone && S.winner < 0) removeCurrent();
       render();
     }
   });
