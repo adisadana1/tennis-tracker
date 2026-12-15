@@ -51,6 +51,14 @@ option{color:#111;background:#fff}
 .last .item{padding:10px 0}
 .last .item + .item{border-top:1px solid var(--line)}
 .last .item:first-child{padding-top:0}
+.last .more{width:100%;margin-top:10px;min-height:48px}
+#h2h{margin:14px 0 2px}
+.tabs{display:flex;gap:8px;margin-bottom:6px}
+.tab{
+  flex:1;min-height:48px;padding:10px;border-radius:10px;border:2px solid var(--line);
+  background:transparent;font-weight:bold;cursor:pointer;touch-action:manipulation
+}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
 label{display:block;font-size:.95rem;color:var(--muted);margin:12px 0 4px}
 input,select{
@@ -129,7 +137,11 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
   <p class="sub">Enter the players, then tap to add each point.</p>
 
   <section id="setup" class="panel">
-    <div id="last" class="last hidden"></div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" id="tabbtn-new" aria-selected="true">New match</button>
+      <button type="button" class="tab" role="tab" id="tabbtn-hist" aria-selected="false">History</button>
+    </div>
+    <div id="tab-new">
     <label for="p0">Player 1</label>
     <div class="pick">
       <input id="p0" maxlength="24" placeholder="Type a name" autocomplete="off">
@@ -140,6 +152,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
       <input id="p1" maxlength="24" placeholder="Type a name" autocomplete="off">
       <select class="plist" data-for="p1" aria-label="Pick Player 2 from the list"></select>
     </div>
+    <div id="h2h" class="last hidden"></div>
     <label id="surf-label">Court surface</label>
     <div class="surfaces" role="radiogroup" aria-labelledby="surf-label">
       <button type="button" class="surf" role="radio" data-surface="clay" aria-checked="false"><span class="sw sw-clay"></span>Clay</button>
@@ -153,6 +166,10 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
       <option value="1">Single set</option>
     </select>
     <button id="start" class="btn start">Start match</button>
+    </div>
+    <div id="tab-hist" class="hidden">
+      <div id="last" class="last"></div>
+    </div>
   </section>
 
   <section id="game" class="hidden">
@@ -333,28 +350,90 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     item.appendChild(d);
   }
 
+  var showAll = false;
+
+  function norm(n) {
+    return String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function buildItem(rec) {
+    var item = document.createElement("div");
+    item.className = "item";
+    addLine(item, "res", rec.names[rec.winner] + " won");
+    addLine(item, "meta", rec.names[0] + " " + rec.sets[0] + "\u2013" + rec.sets[1] + " " + rec.names[1]);
+    addLine(item, "meta", "Sets: " + rec.done.map(function (s) { return s[0] + "\u2013" + s[1]; }).join(", "));
+    var when = "";
+    try { when = new Date(rec.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch (e) {}
+    addLine(item, "meta", (SURF_NAMES[rec.surface] || "") + (when ? " \u00b7 " + when : ""));
+    return item;
+  }
+
   function showHistory() {
     var box = $("last");
     box.textContent = "";
-    if (!matches.length) { box.classList.add("hidden"); return; }
+    $("tabbtn-hist").textContent = matches.length ? "History (" + matches.length + ")" : "History";
     var h = document.createElement("h2");
-    h.textContent = "Match history (" + matches.length + ")";
     box.appendChild(h);
+    if (!matches.length) {
+      h.textContent = "Match history";
+      addLine(box, "meta", "No completed matches yet. Finish a match and it will show up here.");
+      updateH2H();
+      return;
+    }
     var wrap = document.createElement("div");
     wrap.className = "list";
-    matches.forEach(function (rec) {
-      var item = document.createElement("div");
-      item.className = "item";
-      addLine(item, "res", rec.names[rec.winner] + " won");
-      addLine(item, "meta", rec.names[0] + " " + rec.sets[0] + "\u2013" + rec.sets[1] + " " + rec.names[1]);
-      addLine(item, "meta", "Sets: " + rec.done.map(function (s) { return s[0] + "\u2013" + s[1]; }).join(", "));
-      var when = "";
-      try { when = new Date(rec.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch (e) {}
-      addLine(item, "meta", (SURF_NAMES[rec.surface] || "") + (when ? " \u00b7 " + when : ""));
-      wrap.appendChild(item);
-    });
+    if (showAll) {
+      h.textContent = "Match history (" + matches.length + ")";
+      matches.forEach(function (rec) { wrap.appendChild(buildItem(rec)); });
+    } else {
+      h.textContent = "Most recent match";
+      wrap.appendChild(buildItem(matches[0]));
+    }
     box.appendChild(wrap);
+    if (matches.length > 1) {
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "btn ghost more";
+      more.textContent = showAll ? "Show less" : "See more (" + (matches.length - 1) + " earlier)";
+      more.addEventListener("click", function () { showAll = !showAll; showHistory(); });
+      box.appendChild(more);
+    }
+    updateH2H();
+  }
+
+  function updateH2H() {
+    var box = $("h2h");
+    box.textContent = "";
+    var a = $("p0").value.trim(), b = $("p1").value.trim();
+    if (!a || !b || norm(a) === norm(b)) { box.classList.add("hidden"); return; }
+    var na = norm(a), nb = norm(b), wa = 0, wb = 0, last = null;
+    matches.forEach(function (rec) {
+      var r0 = norm(rec.names[0]), r1 = norm(rec.names[1]);
+      if (!((r0 === na && r1 === nb) || (r0 === nb && r1 === na))) return;
+      if (!last) last = rec;
+      if (norm(rec.names[rec.winner]) === na) wa++; else wb++;
+    });
+    if (!last) { box.classList.add("hidden"); return; }
+    var h = document.createElement("h2");
+    h.textContent = "Head to head";
+    box.appendChild(h);
+    addLine(box, "res", a + " " + wa + "\u2013" + wb + " " + b);
+    addLine(box, "meta", wa === wb ? "All square" : (wa > wb ? a : b) + " leads");
+    var h2 = document.createElement("h2");
+    h2.style.marginTop = "10px";
+    h2.textContent = "Their last match";
+    box.appendChild(h2);
+    box.appendChild(buildItem(last));
     box.classList.remove("hidden");
+  }
+
+  function showTab(t) {
+    var hist = t === "hist";
+    if (hist) { showAll = false; showHistory(); }
+    $("tab-new").classList.toggle("hidden", hist);
+    $("tab-hist").classList.toggle("hidden", !hist);
+    $("tabbtn-new").setAttribute("aria-selected", hist ? "false" : "true");
+    $("tabbtn-hist").setAttribute("aria-selected", hist ? "true" : "false");
   }
 
   function saveMatch() {
@@ -417,6 +496,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
       if (sel.value) {
         $(sel.getAttribute("data-for")).value = sel.value;
         sel.value = "";
+        updateH2H();
       }
     });
   });
@@ -432,6 +512,10 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     b.addEventListener("click", function () { setSurface(b.getAttribute("data-surface")); });
   });
   setSurface("grass");
+  $("tabbtn-new").addEventListener("click", function () { showTab("new"); });
+  $("tabbtn-hist").addEventListener("click", function () { showTab("hist"); });
+  $("p0").addEventListener("input", updateH2H);
+  $("p1").addEventListener("input", updateH2H);
   matches = loadHistory();
   showHistory();
 
@@ -448,6 +532,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
   });
   $("reset").addEventListener("click", function () {
     $("game").classList.add("hidden");
+    showTab("new");
     $("setup").classList.remove("hidden");
   });
 })();
